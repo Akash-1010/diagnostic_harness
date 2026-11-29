@@ -64,7 +64,7 @@ def view(episode, checks, results):
 
 async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: Planner | None = None,
                       workers: dict[str, Worker] | None = None, max_checks=24, max_episodes=8,
-                      timeout_s=20, deadline_s=180, priority_adjustments=None, interpreter=None, parallelism=1):
+                      timeout_s=20, deadline_s=180, priority_adjustments=None, interpreter=None, parallelism=1, on_event=None):
     if min(max_checks, max_episodes, timeout_s, deadline_s, parallelism) <= 0:
         raise ValueError("limits must be positive")
     checks = ordered_checks(catalog.checks)
@@ -92,6 +92,8 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
         attempted.add(ticket)
         visits[e.id] += 1
         entry = {"action": action.model_dump(), "basis": ticket[2]}
+        if on_event:
+            on_event({"type": "check_started", **action.model_dump(), "question": c.question})
         try:
             f = Finding.model_validate(await bounded(workers[c.worker], e, c))
             if (f.episode != e.id or f.check != c.id or
@@ -102,6 +104,8 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
             entry["finding"] = f.model_dump()
         except Exception as exc:
             entry["error"] = type(exc).__name__
+        if on_event:
+            on_event({"type": "check_finished", **entry})
         return entry
 
     while True:

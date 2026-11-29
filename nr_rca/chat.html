@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NR investigation workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#292d29;font:16px/1.55 "Inter",system-ui,sans-serif}header{height:64px;border-bottom:1px solid #dcded5;padding:16px 5vw;display:flex;align-items:center;gap:12px}header strong{font:600 19px Georgia}header span{color:#58655e;margin-left:auto;font-size:13px}main,form{width:min(740px,92vw);margin:auto}main{padding:5vh 0 24px}h1{font:normal clamp(32px,6vw,52px) Georgia;margin:10vh 0 0}p{margin:8px 0 16px}.intro{color:#58655e}.user{margin:24px 0 18px auto;padding:10px 16px;background:#e7ece4;border-radius:16px 16px 4px 16px;width:fit-content;white-space:pre-wrap;overflow-wrap:anywhere}details{margin:10px 0;color:#425149}summary{cursor:pointer}li{overflow-wrap:anywhere}small{color:#58655e}footer{position:sticky;bottom:0;background:#faf9f6;padding:12px 0 20px}form{padding:10px;border:1px solid #bcc6ba;border-radius:16px;background:white;display:flex;align-items:end;gap:8px;box-shadow:0 3px 15px #3844390b}textarea{width:100%;resize:vertical;min-height:46px;font:inherit;border:0;padding:8px;background:transparent}button{border:0;border-radius:12px;padding:12px 18px;background:#264f40;color:white;cursor:pointer}button:disabled{opacity:.45}h3{font-size:16px;margin-bottom:4px}
+</style><header><strong>NR Diagnostics</strong><span>Investigation workspace</span></header><main><div id="intro"><h1>What are you investigating?</h1><p class="intro">Each message investigates the loaded evidence snapshot.</p></div><section id="thread" aria-label="Investigation history"></section></main>
+<footer><form><textarea aria-label="Investigation question" placeholder="Ask about the capture…" required maxlength="6000"></textarea><button>Send</button></form></footer>
+<script>
+const form=document.querySelector('form'),input=document.querySelector('textarea'),button=document.querySelector('button'),thread=document.querySelector('#thread');
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function details(parent,title){const el=add(parent,'details','');add(el,'summary',title);return el}
+function report(parent,r){
+ for(const e of r.episodes){
+  add(parent,'h3',e.episode.id+' · '+e.episode.summary);
+  if(!e.claims.length)add(parent,'p','Cause unresolved from the available evidence.');
+  for(const c of e.claims){add(parent,'p',c.level+' · '+c.text);const d=details(parent,'Evidence ('+c.sources.length+')');for(const s of c.sources)add(d,'li',s)}
+  for(const h of e.provisional_hypotheses){const d=details(parent,'Hypothesis · '+h.explanation);add(d,'p',h.distinguishing_observation);for(const [k,v] of Object.entries(h.citations))add(d,'li',k+' · '+v.join(', '))}
+  const d=details(parent,'Investigation details');add(d,'p','Pending checks: '+(e.pending.join(', ')||'none'));add(d,'p','Conflicts: '+(e.conflicts.join(', ')||'none'));
+  for(const [k,v] of Object.entries(e.gated))add(d,'li',k+' requires '+JSON.stringify(v));
+ }
+ add(parent,'small',r.stop.replaceAll('_',' ')+(r.discovery_truncated?' · discovery truncated':''));
+}
+input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!button.disabled)form.requestSubmit()}};
+form.onsubmit=async e=>{
+ e.preventDefault();const intent=input.value.trim();if(!intent||button.disabled)return;
+ button.disabled=true;input.value='';document.querySelector('#intro').hidden=true;
+ add(thread,'p',intent).className='user';const turn=add(thread,'article',''),log=details(turn,'Investigation activity'),status=add(turn,'p','Starting…');status.setAttribute('role','status');turn.scrollIntoView({block:'nearest'});
+ try{
+ const response=await fetch('/investigate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({intent})});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ let buffer='',done=false;
+ for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+ buffer+=chunk;let i;while((i=buffer.indexOf('\n'))>=0){const event=JSON.parse(buffer.slice(0,i));buffer=buffer.slice(i+1);
+ if(event.type==='started')add(log,'p','Snapshot · '+event.snapshot);
+ if(event.type==='check_started'){status.textContent=event.question;add(log,'li',event.episode+' · '+event.question)}
+ if(event.type==='check_finished'){const detail=details(log,event.action.check+' · '+(event.error||'completed'));for(const o of event.finding?.observations||[])add(detail,'li',o.key+' = '+o.value+' · '+o.source)}
+ if(event.type==='error')throw Error(event.message);
+ if(event.type==='report'){status.textContent='';report(turn,event.report);done=true}
+ }}
+ if(!done)throw Error('Stream ended before the report arrived');
+ }catch(error){status.textContent='Investigation interrupted · '+error.message}finally{button.disabled=false;input.focus()}
+};
+</script></html>

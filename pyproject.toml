@@ -12,8 +12,12 @@ dependencies = ["pydantic>=2.10,<3", "pydantic-deep==0.4.2"]
 openai = ["pydantic-ai-slim[openai]"]
 
 [project.scripts]
+nr-rca-chat = "nr_rca.chat:main"
 nr-rca-review = "nr_rca.review:main"
 nr-rca = "nr_rca.cli:main"
 
 [tool.setuptools]
 packages = ["nr_rca"]
+
+[tool.setuptools.package-data]
+nr_rca = ["chat.html"]

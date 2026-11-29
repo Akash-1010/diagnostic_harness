@@ -63,3 +63,12 @@ The controller shares one incident check budget across workers and refreshes
 prerequisites between batches. Choose a concurrency level your evidence adapter
 supports. With a model planner, each candidate now carries the outstanding
 predictions it can test for catalog-defined explanations.
+
+### Local investigation chat
+
+Run `nr-rca-chat examples/uplink.json` after installing the package, and open
+the printed localhost URL. Each message runs an independent investigation against
+the same snapshot. Expand activity for check results or a conclusion for its
+sources. Chat history lives in the current browser page. Add `--model PROVIDER:MODEL`
+to use the existing model planner and interpreter. The UI streams controller
+events and introduces no question-routing policy.
