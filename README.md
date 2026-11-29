@@ -1,0 +1,59 @@
+# NR diagnostic harness
+
+A bounded incident controller over a governed 5G NR evidence catalog. Pydantic Deep Agents supplies the planner, optional evidence workers, and hypothesis interpreter. The host owns dispatch, validation, branch eligibility and termination. The JSON adapter and two synthetic episodes let you run the complete loop offline.
+
+## Run
+
+Requires Python 3.11.5 or later. From this repository:
+
+```sh
+python -m pip install -e .
+nr-rca examples/uplink.json "Find degradation across both carriers" > report.json
+nr-rca examples/uplink.json "Investigate the retry" --cc CC1 --max-checks 12
+python -m unittest discover -s tests -v
+```
+
+For a provider-backed run, install its Pydantic AI provider dependencies (for OpenAI, `pip install -e '.[openai]'`), configure its credentials, and pass `--model PROVIDER:MODEL`. From Python, pass your existing Pydantic AI model object to `DeepPlanner`, `DeepInterpreter` and any `DeepEvidenceWorker`. The offline policy uses bounded, deterministic priority ordering. The model chooses among eligible actions and can propose provisional explanations and a discriminating observation. Accepted claims require catalog-defined evidence predicates. The controller gives custom workers no scheduling authority.
+
+## Attach your office backend
+
+Implement the `Catalog` protocol in `nr_rca/contracts.py`. Each instance binds one immutable snapshot, its build-specific checks and its conclusion rules.
+
+1. Implement `discover(intent, scope, limit)` as an indexed, backend-side scan over procedure outcomes, stalls, changes and rare events. Return up to `limit` ranked candidates with stable IDs, anchor times, SIM, carrier, signal labels, and citations. The controller requests one extra candidate to detect truncation. Restrict incident anchors to the requested interval. Context for an anchor may come from outside it. The sample JSON adapter ranks already-discovered candidates and is intended for small exports.
+2. Implement `run(episode, check)` as a bounded projection and scoped join. Keep the hundreds of raw fields in the backend. Normalize symbol time and configuration epochs there. For cross-SIM/CC attribution, resolve both participants and the arbitration disposition at the same occasion. Mere temporal overlap cannot support a blocker claim.
+3. Implement `verify(episode, finding)` against the governed store. Validate observation value, trace semantics, citation, snapshot and occasion. Accept a supersession only when the catalog establishes that it corrects the same fact on the same occasion. Give independently correctable observations distinct source IDs. Treat an unavailable trace as unknown. The JSON adapter trusts its input file as the authority.
+4. Add domain checks and worker callables. An example worker registration is below. Each check declares its required and produced facts; the controller rejects cyclic dependencies. An independent reconciliation check may correct a previous fact. Multiple incompatible observations leave a conflict until a governed revision resolves it. The host recomputes dependent evidence after each result and retains previous attempts in the audit.
+5. Version rules and mappings with the release and modem build. Skills can supply expert guidance to a worker, and an MCP-backed adapter can implement the catalog operations. Validate any returned findings through the same snapshot. The included gap predicate covers only the ordinary UL-SCH restriction and the RA exception handoff in TS 38.321 V18.5.0 §5.14. It consumes normalized scope and activation facts. Other restrictions and actual TX execution need separate evidence. [3GPP specification](https://www.etsi.org/deliver/etsi_ts/138300_138399/138321/18.05.00_60/ts_138321v180500p.pdf)
+
+```python
+from nr_rca.agents import DeepEvidenceWorker, DeepInterpreter, DeepPlanner
+from nr_rca.contracts import Scope
+from nr_rca.controller import investigate
+
+async def diagnose(catalog, model, intent):
+    return await investigate(
+        catalog, intent, Scope(), planner=DeepPlanner(model),
+        workers={"interpret": DeepEvidenceWorker(model, catalog)},
+        interpreter=DeepInterpreter(model), max_episodes=8, max_checks=24,
+        timeout_s=20, deadline_s=180,
+    )
+```
+
+Give a check the worker name `interpret` to use that worker. Other checks default to the direct catalog operation. Each incident dispatches one check at a time so its next choice sees the latest state. Separate incident coroutines may run concurrently against a concurrency-safe backend. Evidence and model adapters must use cancellation-aware asynchronous I/O and enforce their own network timeouts.
+
+## Examples and stopping behavior
+
+In the bundled fixture, UL17 is a suppressed SIM1/CC0 opportunity with a cited SIM2/CC0 arbitration decision. Its power branch is gated. For UL21, an authorized correction replaces an erroneous suppression join with observed execution. The controller can then use a peer CRC result and localize the failure. These are synthetic normalized dispositions; a production decoder must supply their equivalents.
+
+The report includes citations, conflicts, pending/gated checks, and the attempted actions. An empty claim list is unresolved. Agenda exhaustion means all eligible actions were attempted; inspect check errors and trace coverage. A worker error consumes an attempt. A revised prerequisite can enable a fresh attempt. Model selection errors fall back to the deterministic agenda. Discovery adapter errors propagate to the caller. Max checks, candidates, model requests per invocation, and time limits bound each case. No automatic retry or learning step changes the source evidence.
+
+## Learn from reviewed cases
+
+Record whether a completed check helped an engineer discriminate the cause. Group reviews by build, rule version and investigation family using a profile of your choice.
+
+```sh
+nr-rca-review history.sqlite NR18-buildA-UL report.json UL17 arbitration useful
+nr-rca examples/uplink.json --history history.sqlite --profile NR18-buildA-UL
+```
+
+Routing applies a bounded priority adjustment based on reviewed outcomes. Re-reviewing the same check replaces its rating. Reviewed history can influence ordering among eligible checks. New causal rules, telemetry semantics and skills enter through the versioned catalog or worker registry. Evaluate changes on held-out incidents including healthy windows and missing traces.

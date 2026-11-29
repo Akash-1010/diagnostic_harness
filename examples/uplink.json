@@ -1,0 +1,196 @@
+{
+  "snapshot": "synthetic-v1",
+  "episodes": [
+    {
+      "id": "UL17",
+      "time_ns": 120,
+      "sim": "SIM1",
+      "cc": "CC0",
+      "severity": 8,
+      "summary": "Uplink progress stalled around the grant",
+      "signals": [
+        "UL",
+        "TX",
+        "cross SIM",
+        "stall"
+      ],
+      "sources": [
+        "demo:mac:17"
+      ]
+    },
+    {
+      "id": "UL21",
+      "time_ns": 250,
+      "sim": "SIM1",
+      "cc": "CC1",
+      "severity": 6,
+      "summary": "Retry cluster after a configuration transition",
+      "signals": [
+        "UL",
+        "HARQ",
+        "retry"
+      ],
+      "sources": [
+        "demo:mac:21"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "gap",
+      "question": "Does an active, applicable gap suppress ordinary UL-SCH here? Resolve scope, role and exceptions.",
+      "requires": {},
+      "produces": [
+        "gap_constraint"
+      ],
+      "priority": 95
+    },
+    {
+      "id": "dispatch",
+      "question": "What disposition was recorded at L1?",
+      "requires": {},
+      "produces": [
+        "execution"
+      ],
+      "priority": 90
+    },
+    {
+      "id": "rf",
+      "question": "Is there independent evidence of execution or an authoritative correction to the L1 join?",
+      "requires": {},
+      "produces": [
+        "execution"
+      ],
+      "priority": 80
+    },
+    {
+      "id": "rf_power",
+      "question": "Did a limit change power on the executed occasion?",
+      "requires": {
+        "execution": "executed"
+      },
+      "produces": [
+        "power"
+      ],
+      "priority": 60
+    },
+    {
+      "id": "arbitration",
+      "question": "Did the arbiter name the losing SIM and carrier, winner and grant for this occasion?",
+      "requires": {
+        "execution": "suppressed"
+      },
+      "produces": [
+        "blocker"
+      ],
+      "priority": 85
+    },
+    {
+      "id": "peer",
+      "question": "Was the matched transmitted block received?",
+      "requires": {
+        "execution": "executed"
+      },
+      "produces": [
+        "peer"
+      ],
+      "priority": 65
+    }
+  ],
+  "conclusions": [
+    {
+      "id": "cross_sim_block",
+      "level": "supported",
+      "text": "The modem arbiter attributed this lost TX opportunity to SIM2/CC0.",
+      "requires": {
+        "execution": "suppressed",
+        "blocker": "SIM2/CC0",
+        "gap_constraint": "no_gap_bar"
+      }
+    },
+    {
+      "id": "peer_failure",
+      "level": "localized",
+      "text": "The matched block was transmitted and the peer recorded a failed CRC.",
+      "requires": {
+        "execution": "executed",
+        "peer": "crc_failed"
+      }
+    }
+  ],
+  "records": [
+    {
+      "episode": "UL17",
+      "check": "dispatch",
+      "observations": [
+        {
+          "key": "execution",
+          "value": "suppressed",
+          "source": "demo:l1:17",
+          "supersedes": []
+        }
+      ]
+    },
+    {
+      "episode": "UL17",
+      "check": "arbitration",
+      "observations": [
+        {
+          "key": "blocker",
+          "value": "SIM2/CC0",
+          "source": "demo:arbiter:17",
+          "supersedes": []
+        }
+      ]
+    },
+    {
+      "episode": "UL21",
+      "check": "dispatch",
+      "observations": [
+        {
+          "key": "execution",
+          "value": "suppressed",
+          "source": "demo:l1:21:badjoin",
+          "supersedes": []
+        }
+      ]
+    },
+    {
+      "episode": "UL21",
+      "check": "rf",
+      "observations": [
+        {
+          "key": "execution",
+          "value": "executed",
+          "source": "demo:corrected-join:21",
+          "supersedes": [
+            "demo:l1:21:badjoin"
+          ]
+        }
+      ]
+    },
+    {
+      "episode": "UL21",
+      "check": "peer",
+      "observations": [
+        {
+          "key": "peer",
+          "value": "crc_failed",
+          "source": "demo:gnb:21",
+          "supersedes": []
+        }
+      ]
+    }
+  ],
+  "gap_contexts": [
+    {
+      "episode": "UL17",
+      "source": "demo:rrc:17",
+      "spec_version": "38.321-v18.5.0",
+      "activated": false,
+      "applies_to_cell": true,
+      "occasion_in_gap": false,
+      "role": "ordinary_ul_sch"
+    }
+  ]
+}
