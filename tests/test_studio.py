@@ -18,3 +18,11 @@ class StudioTest(unittest.TestCase):
         gateway.invoke.return_value = dict(payload, scope=dict(scope, cg=1))
         with self.assertRaises(ValueError):
             inspect_subject(gateway, {"scope":scope}, "pusch_event", subject, "req")
+
+    def test_projected_statement_cannot_trigger_an_inferred_lookup(self):
+        from nr_rca.studio import inspect_catalog_row
+        gateway = Mock()
+        statement = {"item_id": "result-01/statement/sequence/pusch_event-pusch:1:0:2:11790862:7:0",
+                     "text": "pusch event pusch:1:0:2:11790862:7:0", "deep_link": None}
+        self.assertIsNone(inspect_catalog_row(gateway, {}, "pusch_event", statement, "req"))
+        gateway.invoke.assert_not_called()

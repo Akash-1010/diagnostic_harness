@@ -29,3 +29,16 @@ def inspect_subject(gateway: Gateway, catalog: dict, family_id: str, subject_id:
         raise ValueError("missing primary statement for selected family")
     # Preserve backend citation, directness and verification state verbatim.
     return response
+
+
+def inspect_catalog_row(gateway: Gateway, catalog: dict, family_id: str, row: dict,
+                        request_id: str) -> dict | None:
+    """Use a raw row from the selected family in the same bound session.
+    
+    A projected statement without the authoritative selector remains usable
+    for discovery. None indicates exact inspection is unavailable.
+    """
+    subject = row.get("subject_id")
+    if not isinstance(subject, str) or not subject.strip():
+        return None
+    return inspect_subject(gateway, catalog, family_id, subject, request_id)
