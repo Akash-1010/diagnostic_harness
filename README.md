@@ -72,3 +72,10 @@ the same snapshot. Expand activity for check results or a conclusion for its
 sources. Chat history lives in the current browser page. Add `--model PROVIDER:MODEL`
 to use the existing model planner and interpreter. The UI streams controller
 events and introduces no question-routing policy.
+
+The completed report exposes a GUI-independent `figures` array. The current
+snapshot adapter emits an episode-anchor timeline with source handles and a
+per-episode count of attempted diagnostic checks derived from the audit.
+The chat renderer displays both inside the answer. Studio can consume the same
+array from the final report event. Timeline units here are snapshot nanoseconds;
+a Studio FRC series requires its own explicit clock and unit.

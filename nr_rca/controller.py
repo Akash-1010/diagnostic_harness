@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable
 from graphlib import TopologicalSorter
 
+from .visuals import investigation_figures
 from .contracts import Action, Candidate, Catalog, Check, Episode, Finding, Planner, Scope
 
 Worker = Callable[[Episode, Check], Awaitable[Finding]]
@@ -182,4 +183,5 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                        "gated": {c.id: {k: v for k, v in c.requires.items() if known.get(k) != v}
                                  for c in checks if c.id not in eligible}})
     return {"snapshot": catalog.snapshot, "intent": intent, "scope": scope.model_dump(), "stop": stop,
+            "figures": investigation_figures(report, audit),
             "discovery_truncated": len(found) > max_episodes, "episodes": report, "audit": audit}
