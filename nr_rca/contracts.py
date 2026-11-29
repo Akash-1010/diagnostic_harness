@@ -85,6 +85,7 @@ class Choice(Record):
 
 
 class Candidate(Record):
+    tests_predictions: dict[str, dict[str, str]] = Field(default_factory=dict)
     action: Action
     question: str
     episode_summary: str

@@ -64,8 +64,8 @@ def view(episode, checks, results):
 
 async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: Planner | None = None,
                       workers: dict[str, Worker] | None = None, max_checks=24, max_episodes=8,
-                      timeout_s=20, deadline_s=180, priority_adjustments=None, interpreter=None):
-    if min(max_checks, max_episodes, timeout_s, deadline_s) <= 0:
+                      timeout_s=20, deadline_s=180, priority_adjustments=None, interpreter=None, parallelism=1):
+    if min(max_checks, max_episodes, timeout_s, deadline_s, parallelism) <= 0:
         raise ValueError("limits must be positive")
     checks = ordered_checks(catalog.checks)
     by_id = {c.id: c for c in checks}
@@ -86,6 +86,24 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
         raise ValueError("ambiguous episode ID")
     attempted, results, audit = set(), {}, []
     visits = defaultdict(int)
+    async def execute(chosen, ticket):
+        action = chosen.action
+        e, c = by_episode[action.episode], by_id[action.check]
+        attempted.add(ticket)
+        visits[e.id] += 1
+        entry = {"action": action.model_dump(), "basis": ticket[2]}
+        try:
+            f = Finding.model_validate(await bounded(workers[c.worker], e, c))
+            if (f.episode != e.id or f.check != c.id or
+                    any(o.key not in c.produces for o in f.observations) or
+                    not await bounded(catalog.verify, e, f)):
+                raise ValueError("finding outside catalog contract")
+            results[ticket] = f
+            entry["finding"] = f.model_dump()
+        except Exception as exc:
+            entry["error"] = type(exc).__name__
+        return entry
+
     while True:
         agenda = []
         for e in episodes:
@@ -94,8 +112,15 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                 if ticket in attempted:
                     continue
                 c = by_id[check_id]
+                predictions = {}
+                for rule in catalog.conclusions:
+                    if any(k in known and known[k] != v for k, v in rule.requires.items()):
+                        continue
+                    tests = {k: v for k, v in rule.requires.items() if k in c.produces and k not in known}
+                    if tests:
+                        predictions[rule.id] = tests
                 candidate = Candidate(action=Action(episode=e.id, check=c.id), question=c.question,
-                                      episode_summary=e.summary, known=known, conflicts=conflicts)
+                                      tests_predictions=predictions, episode_summary=e.summary, known=known, conflicts=conflicts)
                 priority = c.priority + (priority_adjustments or {}).get(c.id, 0)
                 agenda.append(((visits[e.id], -e.severity, -priority, e.id, c.id), candidate, ticket))
         agenda.sort(key=lambda entry: entry[0])
@@ -117,22 +142,18 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                 _, chosen, ticket = match
             except Exception as exc:
                 audit.append({"planner_fallback": type(exc).__name__})
-        action = chosen.action
-        e, c = by_episode[action.episode], by_id[action.check]
-        attempted.add(ticket)
-        visits[e.id] += 1
-        entry = {"action": action.model_dump(), "basis": ticket[2]}
-        try:
-            f = Finding.model_validate(await bounded(workers[c.worker], e, c))
-            if (f.episode != e.id or f.check != c.id or
-                    any(o.key not in c.produces for o in f.observations) or
-                    not await bounded(catalog.verify, e, f)):
-                raise ValueError("finding outside catalog contract")
-            results[ticket] = f
-            entry["finding"] = f.model_dump()
-        except Exception as exc:
-            entry["error"] = type(exc).__name__
-        audit.append(entry)
+        # An episode can invalidate its own prerequisites after any observation.
+        # Dispatch one check per episode per batch, then recompute the agenda.
+        batch = [(chosen, ticket)]
+        occupied = {chosen.action.episode}
+        capacity = min(parallelism, max_checks - len(attempted))
+        for _, other, other_ticket in agenda:
+            if len(batch) >= capacity:
+                break
+            if other.action.episode not in occupied:
+                batch.append((other, other_ticket))
+                occupied.add(other.action.episode)
+        audit.extend(await asyncio.gather(*(execute(candidate, key) for candidate, key in batch)))
 
     report = []
     for e in episodes:

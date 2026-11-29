@@ -57,3 +57,9 @@ nr-rca examples/uplink.json --history history.sqlite --profile NR18-buildA-UL
 ```
 
 Routing applies a bounded priority adjustment based on reviewed outcomes. Re-reviewing the same check replaces its rating. Reviewed history can influence ordering among eligible checks. New causal rules, telemetry semantics and skills enter through the versioned catalog or worker registry. Evaluate changes on held-out incidents including healthy windows and missing traces.
+
+Use `--parallelism 2` to run checks on two distinct episodes concurrently.
+The controller shares one incident check budget across workers and refreshes
+prerequisites between batches. Choose a concurrency level your evidence adapter
+supports. With a model planner, each candidate now carries the outstanding
+predictions it can test for catalog-defined explanations.

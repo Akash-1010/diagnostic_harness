@@ -18,6 +18,7 @@ def main():
     p.add_argument("--end-ns", type=int)
     p.add_argument("--max-checks", type=int, default=24)
     p.add_argument("--max-episodes", type=int, default=8)
+    p.add_argument("--parallelism", type=int, default=1, help="Concurrent checks on distinct episodes")
     p.add_argument("--history", help="Reviewed routing SQLite database")
     p.add_argument("--profile", help="Routing cohort, e.g. NR18-buildA-uplink")
     args = p.parse_args()
@@ -37,7 +38,7 @@ def main():
     scope = Scope(sim=args.sim, cc=args.cc, start_ns=args.start_ns, end_ns=args.end_ns)
     report = asyncio.run(investigate(catalog, args.intent, scope, planner=planner, workers=workers,
                                      max_checks=args.max_checks, max_episodes=args.max_episodes,
-                                     priority_adjustments=adjustments, interpreter=interpreter))
+                                     parallelism=args.parallelism, priority_adjustments=adjustments, interpreter=interpreter))
     print(json.dumps(report, indent=2))
 
 
