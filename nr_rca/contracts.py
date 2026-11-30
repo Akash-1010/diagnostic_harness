@@ -114,6 +114,7 @@ class Catalog(Protocol):
 
 
 class Action(Record):
+    target: str | None = None
     episode: str
     check: str
 
@@ -123,6 +124,7 @@ class Choice(Record):
 
 
 class Candidate(Record):
+    inspected_subjects: tuple[dict, ...] = ()
     supporting_subjects: tuple[dict, ...] = ()
     tests_predictions: dict[str, dict[str, str]] = Field(default_factory=dict)
     action: Action

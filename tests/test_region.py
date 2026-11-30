@@ -66,3 +66,16 @@ class RegionReplayTest(unittest.IsolatedAsyncioTestCase):
         fig = investigation_figures([r], [])[-1]
         self.assertEqual((fig["kind"],fig["unit"],fig["clock"]), ("measurement","dBm","frc"))
         self.assertEqual(fig["data"], [{"x":101,"y":-15.5,"source":"source"}])
+
+    async def test_discovery_ties_are_order_independent(self):
+        raw = json.loads(FIXTURE.read_text())
+        base = raw["rows"][0]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/"snapshot.json"
+            for a_rate, b_rate, expected in [(21,29,"b"),(29,29,"a")]:
+                rows = [dict(base, subject_id=k, opportunities=100, failures=n)
+                        for k,n in [("a",a_rate),("b",b_rate)]]
+                for order in (rows, rows[::-1]):
+                    path.write_text(json.dumps(dict(raw, rows=order)))
+                    found, _ = await open_catalog(path).discover_region("",Scope(),1,2)
+                    self.assertEqual(found[0].id, expected)

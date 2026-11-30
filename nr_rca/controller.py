@@ -94,15 +94,31 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
         raise ValueError("ambiguous episode ID")
     attempted, results, audit = set(), {}, []
     visits = defaultdict(int)
+    inspected = defaultdict(list)
+    support_check = "inspect_support"
+    if hasattr(catalog, support_check) and support_check in by_id:
+        raise ValueError("inspect_support is reserved for subject inspection")
     async def execute(chosen, ticket):
         action = chosen.action
-        e, c = by_episode[action.episode], by_id[action.check]
+        e = by_episode[action.episode]
         attempted.add(ticket)
         visits[e.id] += 1
-        entry = {"action": action.model_dump(), "basis": ticket[2]}
+        entry = {"action": action.model_dump(exclude_none=True), "basis": ticket[2]}
         if on_event:
-            on_event({"type": "check_started", **action.model_dump(), "question": c.question})
+            on_event({"type": "check_started", **action.model_dump(exclude_none=True), "question": chosen.question})
         try:
+            if action.target is not None:
+                handles = coverage["supporting_records"][e.id]
+                handle = next(h for h in handles if h["subject_id"] == action.target)
+                packet = await bounded(catalog.inspect_support, e, action.target)
+                if any(packet.get(k) != handle[k] for k in ("subject_id", "family", "frc", "citation")):
+                    raise ValueError("inspection returned a different subject or citation")
+                inspected[e.id].append(packet)
+                entry["inspection"] = packet
+                if on_event:
+                    on_event({"type": "check_finished", **entry})
+                return entry
+            c = by_id[action.check]
             f = Finding.model_validate(await bounded(workers[c.worker], e, c))
             if (f.episode != e.id or f.check != c.id or
                     any(o.key not in c.produces for o in f.observations) or
@@ -132,6 +148,17 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
         agenda = []
         for e in episodes:
             eligible, known, conflicts, _ = view(e, checks, results)
+            handles = coverage.get("supporting_records", {}).get(e.id, ())
+            if hasattr(catalog, "inspect_support"):
+                for handle in handles:
+                    target = handle["subject_id"]
+                    ticket = (e.id, support_check, target)
+                    if ticket not in attempted:
+                        candidate = Candidate(action=Action(episode=e.id, check=support_check, target=target),
+                            question="Inspect the cited subject in its original scope",
+                            supporting_subjects=handles, inspected_subjects=inspected[e.id],
+                            episode_summary=e.summary, known=known, conflicts=conflicts)
+                        agenda.append(((visits[e.id], -e.severity, 1, e.id, support_check, target), candidate, ticket))
             for check_id, ticket in eligible.items():
                 if ticket in attempted:
                     continue
@@ -145,7 +172,7 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                         if tests:
                             predictions[rule.id if index == 0 else f"{rule.id}/{index}"] = tests
                 candidate = Candidate(action=Action(episode=e.id, check=c.id), question=c.question,
-                                      supporting_subjects=coverage.get("supporting_records", {}).get(e.id, ()),
+                                      supporting_subjects=handles, inspected_subjects=inspected[e.id],
                                       tests_predictions=predictions, episode_summary=e.summary, known=known, conflicts=conflicts)
                 priority = c.priority + (priority_adjustments or {}).get(c.id, 0)
                 agenda.append(((visits[e.id], -e.severity, -priority, e.id, c.id), candidate, ticket))
@@ -164,7 +191,7 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
             advice_calls += 1
             try:
                 advice = await bounded(advisor.review, intent, [x[1] for x in shortlist])
-                audit.append({"advice": advice.model_dump()})
+                audit.append({"advice": advice.model_dump(exclude_none=True)})
                 if advice.mode == "finish":
                     settled = coverage["complete"] is True and not coverage.get("missing_selectors_or_inspection") and len(found) <= max_episodes
                     for episode in episodes:
@@ -177,7 +204,7 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                     for c in reversed(checks):
                         if causal_keys.intersection(c.produces):
                             causal_keys.update(c.requires)
-                    if settled and all(not causal_keys.intersection(by_id[x[1].action.check].produces) for x in agenda):
+                    if settled and all(x[1].action.target is None and not causal_keys.intersection(by_id[x[1].action.check].produces) for x in agenda):
                         stop = "supported_finish"
                         break
                 else:
@@ -240,7 +267,7 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                         hypotheses.append({**h.model_dump(), "citations": {k: resolved[k][1] for k in sorted(keys)}})
             except Exception as exc:
                 audit.append({"episode": e.id, "interpretation_error": type(exc).__name__})
-        report.append({"episode": e.model_dump(), "facts": known, "conflicts": conflicts,
+        report.append({"episode": e.model_dump(), "inspections": inspected[e.id], "facts": known, "conflicts": conflicts,
                        "claims": claims, "provenance": provenance, "provisional_hypotheses": hypotheses, "pending": [c for c, t in eligible.items() if t not in attempted],
                        "gated": {c.id: {k: v for k, v in c.requires.items() if known.get(k) != v}
                                  for c in checks if c.id not in eligible}})

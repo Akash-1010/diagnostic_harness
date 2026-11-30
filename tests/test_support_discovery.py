@@ -11,7 +11,7 @@ SOURCE = "https://github.com/srsran/srsRAN_Project/discussions/1292"
 
 
 class SupportDiscoveryGate(IsolatedAsyncioTestCase):
-    async def replay(self, limit, pages, transform=None, planner=None):
+    async def replay(self, limit, pages, transform=None, planner=None, max_checks=24):
         # Layout and join keys are synthetic. Labels paraphrase existing posts.
         def row(subject, family, attempt, label, **extra):
             return dict(subject_id=subject, family=family, attempt=attempt, label=label,
@@ -37,7 +37,7 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
         with TemporaryDirectory() as root:
             path = Path(root)/"fixture.json"
             path.write_text(json.dumps(data))
-            return await investigate(open_catalog(path), "What warrants inspection?", Scope(), max_pages=pages, planner=planner)
+            return await investigate(open_catalog(path), "What warrants inspection?", Scope(), max_pages=pages, planner=planner, max_checks=max_checks)
 
     async def test_support_recall_at_three(self):
         expected = {"c","d","e"}  # scorer only
@@ -89,3 +89,30 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
         self.assertEqual(planner.subjects, ())
         await self.replay(3, 3, planner=planner)
         self.assertEqual({s["subject_id"] for s in planner.subjects}, {"c","d","e"})
+
+    async def test_budgeted_inspection_path(self):
+        from nr_rca.evaluate import score
+
+        class Probe:
+            async def choose(self, intent, candidates):
+                for candidate in candidates:
+                    if candidate.action.target and any(h["family"] == "rar" and
+                            h["subject_id"] == candidate.action.target for h in candidate.supporting_subjects):
+                        return candidate.action
+                return candidates[0].action
+
+        for reverse in (False, True):
+            for withhold in (False, True):
+                with self.subTest(reverse=reverse, withhold=withhold):
+                    def layout(rows):
+                        if withhold:
+                            rows[3].pop("attempt")
+                        if reverse:
+                            rows.reverse()
+                    report = await self.replay(3, 4, layout, Probe(), max_checks=1)
+                    metrics = score(report, {"a":[]}, {"a":["d"]})
+                    self.assertEqual(metrics["checks"], 1)
+                    self.assertEqual(metrics["missing_required_inspections"], [("a","d")] if withhold else [])
+                    self.assertEqual(metrics["inspected_path"], [] if withhold else [("a","d")])
+                    if withhold:
+                        self.assertIn("rar", report["coverage"]["attribution_gaps"]["a"])

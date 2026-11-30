@@ -136,3 +136,10 @@ caps returned handles per candidate (zero selects anomaly-only discovery).
 These records are context for inspection, not verified causal findings.
 Test labels and correlations come from a synthetic layout of public reports;
 the responder's illustrative PRACH record is an intentional distractor.
+
+Region discovery ranks by the unrounded excess failure fraction, then FRC and
+subject ID. Visible support handles can be selected via the generic
+`inspect_support` action with an exact `target`. Successful inspections consume
+the shared check budget and enter the audit and subsequent planner context.
+The evaluator accepts `--inspection-truth PATH` to score required inspections
+separately from displayed handles and final claims.

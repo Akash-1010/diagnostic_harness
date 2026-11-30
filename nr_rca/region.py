@@ -92,6 +92,7 @@ class RegionCatalog:
         self.checks, self.conclusions = data.checks, data.conclusions
         self.records = {(r.episode, r.check): r for r in data.records}
         ids = [r.subject_id for r in self.rows if r.subject_id is not None]
+        self.by_subject = {r.subject_id: r for r in self.rows if r.subject_id}
         if len(ids) != len(set(ids)) or len(self.records) != len(data.records):
             raise ValueError("ambiguous subject or finding within snapshot")
 
@@ -117,9 +118,9 @@ class RegionCatalog:
             episode = Episode(id=r.subject_id, summary=f"{r.family}: {r.failures}/{r.opportunities} failures",
                               frc=r.frc, sim=r.sim, cg=r.cg, cc=r.cc, signals=(r.family,),
                               severity=round(10*(rate-r.baseline_rate)), sources=(r.citation,))
-            candidates.append(episode)
-        candidates.sort(key=lambda e: -e.severity)
-        selected = candidates[:limit]
+            candidates.append((rate - r.baseline_rate, episode))
+        candidates.sort(key=lambda entry: (-entry[0], entry[1].frc, entry[1].id))
+        selected = [episode for _, episode in candidates[:limit]]
         anchors = {row.subject_id: row for row in seen}
         support = {}
         attribution_gaps = {}
@@ -136,6 +137,13 @@ class RegionCatalog:
         return selected, {"attribution_gaps": attribution_gaps, "supporting_records":support,"scanned":len(seen),"total":len(rows),"complete":len(seen)==len(rows),
                                     "missing_selectors_or_inspection":unavailable,
                                     "provider":self.provider.model_dump()}
+
+    async def inspect_support(self, episode, target):
+        """Read the selected replay row; the controller enforces the visible allowlist."""
+        row = self.by_subject[target]
+        if (row.sim, row.cg, row.cc) != (episode.sim, episode.cg, episode.cc):
+            raise ValueError("support outside episode scope")
+        return row.model_dump(exclude_none=True)
 
     async def run(self, episode, check):
         return self.records.get((episode.id,check.id), Finding(episode=episode.id,check=check.id,observations=()))
