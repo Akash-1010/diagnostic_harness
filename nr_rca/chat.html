@@ -10,6 +10,20 @@ function details(parent,title){const el=add(parent,'details','');add(el,'summary
 function renderFigures(parent,figures){
  for(const f of figures){
   const box=add(parent,'figure','');add(box,'figcaption',f.title);add(box,'small',f.description);
+  if(f.kind==='measurement'){
+   const xs=f.data.map(p=>p.x),ys=f.data.map(p=>p.y);
+   const bounds=values=>[Math.min(...values),Math.max(...values)];
+   const [xmin,xmax]=bounds(xs),[ymin,ymax]=bounds(ys);
+   const scale=(v,min,max)=>max===min?0.5:(v-min)/(max-min);
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+   svg.setAttribute('viewBox','0 0 600 110');svg.setAttribute('aria-label',f.title);box.append(svg);
+   for(const p of f.data){
+    const dot=document.createElementNS(ns,'circle');dot.setAttribute('cx',8+584*scale(p.x,xmin,xmax));
+    dot.setAttribute('cy',102-94*scale(p.y,ymin,ymax));dot.setAttribute('r',4);svg.append(dot);
+    add(box,'li',p.x+' '+f.clock+' · '+p.y+' '+f.unit+' · '+p.source)
+   }
+   continue
+  }
   if(f.kind==='evidence_graph'){
    const groups=new Map();
    for(const edge of f.data){if(!groups.has(edge.finding))groups.set(edge.finding,[]);groups.get(edge.finding).push(edge)}
@@ -45,6 +59,7 @@ function report(parent,r){
   const d=details(parent,'Investigation details');add(d,'p','Pending checks: '+(e.pending.join(', ')||'none'));add(d,'p','Conflicts: '+(e.conflicts.join(', ')||'none'));
   for(const [k,v] of Object.entries(e.gated))add(d,'li',k+' requires '+JSON.stringify(v));
  }
+ for(const rev of r.revisions||[]){const d=details(parent,'Revised evidence · '+rev.episode+' · '+rev.key);add(d,'p',String(rev.previous)+' → '+String(rev.current??'unresolved'));add(d,'p',[...rev.previous_sources,...rev.current_sources].join(', '))}
  renderFigures(parent,r.figures||[]);
  add(parent,'small',r.stop.replaceAll('_',' ')+(r.discovery_truncated?' · discovery truncated':''));
 }

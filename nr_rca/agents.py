@@ -65,3 +65,50 @@ class DeepInterpreter:
                     "facts": facts, "conflicts": conflicts}), deps=DeepAgentDeps(),
                     usage_limits=UsageLimits(request_limit=2))
         return run.output
+
+
+class InvestigationAdvisor:
+    """Bounded independent review, optionally grounded in curated domain references."""
+    def __init__(self, model, references=None):
+        from .contracts import Advice
+        self.references = dict(references or {})
+        self.agent = narrow_agent(model, Advice,
+            "Review the current evidence. Propose a rival explanation and a distinguishing "
+            "result. Select an offered action to investigate or challenge it. Consult the "
+            "supplied reference excerpts for applicability and exceptions and cite their IDs. "
+            "Research references establish expected behavior only. Propose finish only when "
+            "remaining actions cannot change the supported explanation.")
+
+    async def review(self, intent, candidates):
+        payload = {"intent": intent, "actions": [c.model_dump() for c in candidates],
+                   "reference_excerpts": self.references}
+        result = await self.agent.run(json.dumps(payload), deps=DeepAgentDeps(),
+                                      usage_limits=UsageLimits(request_limit=2))
+        if set(result.output.references) - self.references.keys():
+            raise ValueError("unknown research reference")
+        return result.output
+
+
+class ResearchAdvisor(InvestigationAdvisor):
+    """Consult only provider-approved references and map their preconditions to checks."""
+    def __init__(self, model, references):
+        from .contracts import Advice
+        super().__init__(model, references)
+        self.agent = narrow_agent(model, Advice, "Act as a radio specification researcher. "
+            "Use only supplied excerpts. Cite the applicable excerpt IDs. Explain the "
+            "applicability condition or exception in hypothesis, and name an observation "
+            "that would establish applicability in discriminating_result. Select only "
+            "an offered action. If the references do not resolve the issue, say so.")
+
+
+class SpecialistReview:
+    def __init__(self, model, references):
+        self.research = ResearchAdvisor(model, references) if references else None
+        self.challenge = InvestigationAdvisor(model)
+        self.used_research = False
+
+    async def review(self, intent, candidates):
+        if self.research and not self.used_research:
+            self.used_research = True
+            return await self.research.review(intent, candidates)
+        return await self.challenge.review(intent, candidates)

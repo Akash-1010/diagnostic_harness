@@ -79,3 +79,27 @@ per-episode count of attempted diagnostic checks derived from the audit.
 The chat renderer displays both inside the answer. Studio can consume the same
 array from the final report event. Timeline units here are snapshot nanoseconds;
 a Studio FRC series requires its own explicit clock and unit.
+
+### Blind region replay and investigation review
+
+`nr-rca examples/region.json "What happened?" --max-pages 2` runs a native FRC
+replay with no predeclared episodes. Page one contains ordinary measurements;
+page two contains deviations from the provider-supplied baseline. Set
+`--max-pages 1` to see incomplete coverage. This first discovery detector
+compares failure fractions to baseline; other provider implementations can use
+different discovery mechanisms. Scope via SIM, CG, CC and half-open FRC bounds.
+The replay distinguishes missing selectors from inspectable deviations.
+
+A paged provider implements async `discover_region(intent, scope, limit, max_pages)`
+and the existing check and verification operations. Discovery returns scoped
+episodes and coverage including session, capture fingerprint and clock. Each
+provider is bound to an immutable snapshot. Legacy providers retain discover().
+
+With a configured inference model, add `--advisor` for bounded independent
+challenge during investigation. Add `--references excerpts.json` for an initial
+research review over a JSON object mapping approved reference IDs to excerpts.
+Reviews select eligible actions and are audited as provisional reasoning.
+Finish requests require complete discovery, supported claims across episodes,
+no conflicts and no eligible checks affecting the causal prerequisites.
+Verified observations may declare source lineage, observation point and
+verification state. The report includes active provenance and revision events.
