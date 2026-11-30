@@ -103,3 +103,12 @@ Finish requests require complete discovery, supported claims across episodes,
 no conflicts and no eligible checks affecting the causal prerequisites.
 Verified observations may declare source lineage, observation point and
 verification state. The report includes active provenance and revision events.
+
+### Compare baseline and challenger
+
+Run `python -m nr_rca.evaluate examples/region.json examples/region.truth.json --budget 4 8 16`.
+The evaluator gives each arm a fresh catalog, the same question and the same
+check budget. The separate answer key is visible only to the scorer. Missing
+and unexpected episodes and claims are reported separately. Offline mode uses a
+scripted challenger to test scheduling. Pass `--model PROVIDER:MODEL` for a
+model-backed comparison; equal check budgets do not guarantee equal token use.
