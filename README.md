@@ -126,3 +126,13 @@ are synthetic. The incident URLs identify the source reports. No governed
 findings or RCA rules are supplied. The assertions score retrieval and paging
 coverage. They do not measure relevance of supporting evidence such as timing
 advance or performance on a live capture.
+
+The Msg3 supporting-record gate scores retrieval separately from episode
+localization. Region rows may publish an attempt join key and a comparison
+cohort. Within the scanned pages and SIM/CG/CC, discovery returns same-attempt
+families and a successful same-family control in
+`coverage.supporting_records[episode_id]`. The replay parameter `support_limit`
+caps returned handles per candidate (zero selects anomaly-only discovery).
+These records are context for inspection, not verified causal findings.
+Test labels and correlations come from a synthetic layout of public reports;
+the responder's illustrative PRACH record is an intentional distractor.

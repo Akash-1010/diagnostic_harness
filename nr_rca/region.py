@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from .contracts import Check, Conclusion, Episode, Finding, Record, Scope
 
 
@@ -21,9 +21,52 @@ class Row(Record):
     cc: str
     frc: int
     citation: str
-    opportunities: int = Field(gt=0)
-    failures: int = Field(ge=0)
-    baseline_rate: float = Field(ge=0, le=1)
+    attempt: str | None = None
+    cohort: str | None = None
+    label: str | None = None
+    opportunities: int | None = Field(default=None, gt=0)
+    failures: int | None = Field(default=None, ge=0)
+    baseline_rate: float | None = Field(default=None, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def validate_counter(self):
+        fields = (self.opportunities, self.failures, self.baseline_rate)
+        if any(value is not None for value in fields):
+            if None in fields or self.failures > self.opportunities:
+                raise ValueError("invalid discovery counter")
+        return self
+
+
+def supporting_records(anchor, visible, limit):
+    """Select distinct families on the same attempt and one matched control."""
+    if limit == 0:
+        return []
+    related = []
+    controls = []
+    for row in visible:
+        if row is anchor or not row.subject_id:
+            continue
+        if (row.sim, row.cg, row.cc) != (anchor.sim, anchor.cg, anchor.cc):
+            continue
+        distance = abs(row.frc - anchor.frc)
+        if anchor.attempt and row.attempt == anchor.attempt:
+            related.append((distance, row))
+        elif (anchor.cohort and row.cohort == anchor.cohort and row.family == anchor.family
+              and row.failures == 0 and row.attempt != anchor.attempt):
+            controls.append((distance, row))
+    key = lambda entry: (entry[0], entry[1].subject_id)
+    families = set()
+    selected = []
+    for _, row in sorted(related, key=key):
+        if row.family not in families:
+            families.add(row.family)
+            selected.append(("same_attempt", row))
+    if controls:
+        control = min(controls, key=key)[1]
+        selected.insert(min(1, len(selected)), ("successful_comparison", control))
+    return [{"relation": relation, "subject_id": row.subject_id, "family": row.family,
+             "frc": row.frc, "citation": row.citation, "label": row.label}
+            for relation, row in selected[:limit]]
 
 
 class Region(Record):
@@ -34,6 +77,7 @@ class Region(Record):
     records: tuple[Finding, ...]
     checks: tuple[Check, ...]
     conclusions: tuple[Conclusion, ...]
+    support_limit: int = Field(default=3, ge=0, le=32)
     page_size: int = Field(gt=0, le=1000)
 
 
@@ -41,14 +85,14 @@ class RegionCatalog:
     def __init__(self, path):
         data = Region.model_validate_json(Path(path).read_bytes())
         self.snapshot, self.provider = data.snapshot, data.provider
+        self.support_limit = data.support_limit
         self.rows, self.page_size = data.rows, data.page_size
         self.checks, self.conclusions = data.checks, data.conclusions
         self.records = {(r.episode, r.check): r for r in data.records}
         ids = [r.subject_id for r in self.rows if r.subject_id is not None]
         if len(ids) != len(set(ids)) or len(self.records) != len(data.records):
             raise ValueError("ambiguous subject or finding within snapshot")
-        if any(r.failures > r.opportunities for r in self.rows):
-            raise ValueError("failure count exceeds opportunities")
+
 
     async def discover_region(self, intent, scope: Scope, limit, max_pages):
         if scope.start_ns is not None or scope.end_ns is not None:
@@ -60,6 +104,8 @@ class RegionCatalog:
         candidates = []
         unavailable = 0
         for r in seen:
+            if r.opportunities is None:
+                continue
             rate = r.failures / r.opportunities
             if rate <= r.baseline_rate:
                 continue
@@ -71,7 +117,10 @@ class RegionCatalog:
                               severity=round(10*(rate-r.baseline_rate)), sources=(r.citation,))
             candidates.append(episode)
         candidates.sort(key=lambda e: -e.severity)
-        return candidates[:limit], {"scanned":len(seen),"total":len(rows),"complete":len(seen)==len(rows),
+        selected = candidates[:limit]
+        anchors = {row.subject_id: row for row in seen}
+        support = {e.id: supporting_records(anchors[e.id], seen, self.support_limit) for e in selected}
+        return selected, {"supporting_records":support,"scanned":len(seen),"total":len(rows),"complete":len(seen)==len(rows),
                                     "missing_selectors_or_inspection":unavailable,
                                     "provider":self.provider.model_dump()}
 
