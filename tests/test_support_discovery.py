@@ -11,7 +11,7 @@ SOURCE = "https://github.com/srsran/srsRAN_Project/discussions/1292"
 
 
 class SupportDiscoveryGate(IsolatedAsyncioTestCase):
-    async def replay(self, limit, pages):
+    async def replay(self, limit, pages, transform=None):
         # Layout and join keys are synthetic. Labels paraphrase existing posts.
         def row(subject, family, attempt, label, **extra):
             return dict(subject_id=subject, family=family, attempt=attempt, label=label,
@@ -27,6 +27,8 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
         ]
         for i, record in enumerate(rows):
             record["frc"] = i
+        if transform:
+            transform(rows)
         data = dict(format="region-replay-v1", snapshot="gate", provider=dict(session_id="test",
                     capture_fingerprint="layout"), rows=rows, page_size=2, support_limit=limit,
                     checks=[], conclusions=[], records=[])
@@ -48,3 +50,29 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
                 self.assertTrue(ids <= expected)
                 self.assertEqual(len(ids),hits)
                 self.assertFalse(candidate["claims"])
+
+    async def test_identity_collisions_and_missing_link(self):
+        for reverse in (False, True):
+            for missing in (False, True):
+                with self.subTest(reverse=reverse, missing=missing):
+                    def collide(rows):
+                        rar = rows[3]
+                        for field in ("sim", "cg", "cc"):
+                            rows.append({**rar, field: "9", "subject_id": "other-" + field})
+                        rows.append({**rar, "attempt": "other", "subject_id": "other-attempt"})
+                        if missing:
+                            rar.pop("attempt")
+                        if reverse:
+                            rows.reverse()
+
+                    report = await self.replay(3, 5, collide)
+                    coverage = report["coverage"]
+                    selected = {r["subject_id"]: r["relation"]
+                                for r in coverage["supporting_records"]["a"]}
+                    expected = {"c": "same_attempt", "e": "successful_comparison"}
+                    if not missing:
+                        expected["d"] = "same_attempt"
+                    self.assertEqual(selected, expected)
+                    self.assertEqual("a" in coverage["attribution_gaps"], missing)
+                    if missing:
+                        self.assertIn("rar", coverage["attribution_gaps"]["a"])

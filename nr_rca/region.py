@@ -37,7 +37,7 @@ class Row(Record):
         return self
 
 
-def supporting_records(anchor, visible, limit):
+def supporting_records(anchor, visible, limit, *, unresolved=None):
     """Select distinct families on the same attempt and one matched control."""
     if limit == 0:
         return []
@@ -51,9 +51,11 @@ def supporting_records(anchor, visible, limit):
         distance = abs(row.frc - anchor.frc)
         if anchor.attempt and row.attempt == anchor.attempt:
             related.append((distance, row))
-        elif (anchor.cohort and row.cohort == anchor.cohort and row.family == anchor.family
+        elif (anchor.attempt and row.attempt and anchor.cohort and row.cohort == anchor.cohort and row.family == anchor.family
               and row.failures == 0 and row.attempt != anchor.attempt):
             controls.append((distance, row))
+        elif unresolved is not None and (not anchor.attempt or not row.attempt):
+            unresolved.add(row.family)
     key = lambda entry: (entry[0], entry[1].subject_id)
     families = set()
     selected = []
@@ -119,8 +121,19 @@ class RegionCatalog:
         candidates.sort(key=lambda e: -e.severity)
         selected = candidates[:limit]
         anchors = {row.subject_id: row for row in seen}
-        support = {e.id: supporting_records(anchors[e.id], seen, self.support_limit) for e in selected}
-        return selected, {"supporting_records":support,"scanned":len(seen),"total":len(rows),"complete":len(seen)==len(rows),
+        support = {}
+        attribution_gaps = {}
+        for episode in selected:
+            unresolved = set()
+            support[episode.id] = supporting_records(
+                anchors[episode.id], seen, self.support_limit, unresolved=unresolved
+            )
+            if unresolved:
+                attribution_gaps[episode.id] = (
+                    "Attempt association unresolved for visible " + ", ".join(sorted(unresolved))
+                    + " records. A shared provider attempt key or authoritative mapping is required."
+                )
+        return selected, {"attribution_gaps": attribution_gaps, "supporting_records":support,"scanned":len(seen),"total":len(rows),"complete":len(seen)==len(rows),
                                     "missing_selectors_or_inspection":unavailable,
                                     "provider":self.provider.model_dump()}
 
