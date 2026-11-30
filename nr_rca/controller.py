@@ -145,6 +145,7 @@ async def investigate(catalog: Catalog, intent: str, scope: Scope, *, planner: P
                         if tests:
                             predictions[rule.id if index == 0 else f"{rule.id}/{index}"] = tests
                 candidate = Candidate(action=Action(episode=e.id, check=c.id), question=c.question,
+                                      supporting_subjects=coverage.get("supporting_records", {}).get(e.id, ()),
                                       tests_predictions=predictions, episode_summary=e.summary, known=known, conflicts=conflicts)
                 priority = c.priority + (priority_adjustments or {}).get(c.id, 0)
                 agenda.append(((visits[e.id], -e.severity, -priority, e.id, c.id), candidate, ticket))

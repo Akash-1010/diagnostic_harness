@@ -11,7 +11,7 @@ SOURCE = "https://github.com/srsran/srsRAN_Project/discussions/1292"
 
 
 class SupportDiscoveryGate(IsolatedAsyncioTestCase):
-    async def replay(self, limit, pages, transform=None):
+    async def replay(self, limit, pages, transform=None, planner=None):
         # Layout and join keys are synthetic. Labels paraphrase existing posts.
         def row(subject, family, attempt, label, **extra):
             return dict(subject_id=subject, family=family, attempt=attempt, label=label,
@@ -32,10 +32,12 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
         data = dict(format="region-replay-v1", snapshot="gate", provider=dict(session_id="test",
                     capture_fingerprint="layout"), rows=rows, page_size=2, support_limit=limit,
                     checks=[], conclusions=[], records=[])
+        if planner is not None:
+            data["checks"] = [dict(id="inspect", question="Inspect this episode", produces=["observed"])]
         with TemporaryDirectory() as root:
             path = Path(root)/"fixture.json"
             path.write_text(json.dumps(data))
-            return await investigate(open_catalog(path), "What warrants inspection?", Scope(), max_pages=pages)
+            return await investigate(open_catalog(path), "What warrants inspection?", Scope(), max_pages=pages, planner=planner)
 
     async def test_support_recall_at_three(self):
         expected = {"c","d","e"}  # scorer only
@@ -76,3 +78,14 @@ class SupportDiscoveryGate(IsolatedAsyncioTestCase):
                     self.assertEqual("a" in coverage["attribution_gaps"], missing)
                     if missing:
                         self.assertIn("rar", coverage["attribution_gaps"]["a"])
+
+    async def test_planner_receives_only_visible_support(self):
+        class Planner:
+            async def choose(self, intent, candidates):
+                self.subjects = candidates[0].supporting_subjects
+                return candidates[0].action
+        planner = Planner()
+        await self.replay(3, 1, planner=planner)
+        self.assertEqual(planner.subjects, ())
+        await self.replay(3, 3, planner=planner)
+        self.assertEqual({s["subject_id"] for s in planner.subjects}, {"c","d","e"})

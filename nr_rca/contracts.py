@@ -123,6 +123,7 @@ class Choice(Record):
 
 
 class Candidate(Record):
+    supporting_subjects: tuple[dict, ...] = ()
     tests_predictions: dict[str, dict[str, str]] = Field(default_factory=dict)
     action: Action
     question: str
