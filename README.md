@@ -143,3 +143,17 @@ subject ID. Visible support handles can be selected via the generic
 the shared check budget and enter the audit and subsequent planner context.
 The evaluator accepts `--inspection-truth PATH` to score required inspections
 separately from displayed handles and final claims.
+
+### Blind planner comparison
+
+Run `python -m nr_rca.blind_eval examples/msg3.blind.json examples/msg3.truth.json`
+for the offline scheduling control. Add `--model PROVIDER:MODEL` to run the
+48-case matrix against your configured backend. Each pair receives the same
+layout, prompt and check budget. Variants reverse row order and remove the RAR
+attempt association. The scorer accepts either of two predeclared two-record
+inspection paths for this retrieval task. Neither path establishes the cause.
+Only the fixture generator/scorer accesses the answer key. The model sees visible
+handles. The report includes fallback counts, actual advisor calls, first useful
+inspection, and estimated price when available. A one-check budget can end
+before the advisor runs. Inspect fallback counts before attributing outcomes
+to model judgment. These are repeated variants of one incident.

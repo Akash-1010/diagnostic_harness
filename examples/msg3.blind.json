@@ -1,0 +1,85 @@
+{
+  "format": "region-replay-v1",
+  "snapshot": "msg3-public-replay",
+  "provider": {
+    "session_id": "replay",
+    "capture_fingerprint": "synthetic-layout"
+  },
+  "rows": [
+    {
+      "subject_id": "s0",
+      "family": "msg3",
+      "attempt": "x",
+      "label": "Msg3 CRC failed",
+      "sim": "1",
+      "cc": "0",
+      "cg": "0",
+      "frc": 0,
+      "citation": "https://github.com/srsran/srsRAN_Project/discussions/1292",
+      "opportunities": 1,
+      "failures": 1,
+      "baseline_rate": 0,
+      "cohort": "comparison"
+    },
+    {
+      "subject_id": "s1",
+      "family": "prach",
+      "attempt": "z",
+      "label": "Responder's separate example",
+      "sim": "1",
+      "cc": "0",
+      "cg": "0",
+      "frc": 1,
+      "citation": "https://github.com/srsran/srsRAN_Project/discussions/1292"
+    },
+    {
+      "subject_id": "s2",
+      "family": "prach",
+      "attempt": "x",
+      "label": "Detector timing estimate 928.12 us",
+      "sim": "1",
+      "cc": "0",
+      "cg": "0",
+      "frc": 2,
+      "citation": "https://github.com/srsran/srsRAN_Project/discussions/1292"
+    },
+    {
+      "subject_id": "s3",
+      "family": "rar",
+      "attempt": "x",
+      "label": "Scheduled timing advance 1782",
+      "sim": "1",
+      "cc": "0",
+      "cg": "0",
+      "frc": 3,
+      "citation": "https://github.com/srsran/srsRAN_Project/discussions/1292"
+    },
+    {
+      "subject_id": "s4",
+      "family": "msg3",
+      "attempt": "y",
+      "label": "Successful Msg3 comparison",
+      "sim": "1",
+      "cc": "0",
+      "cg": "0",
+      "frc": 4,
+      "citation": "https://github.com/srsran/srsRAN_Project/discussions/1292",
+      "opportunities": 1,
+      "failures": 0,
+      "baseline_rate": 0,
+      "cohort": "comparison"
+    }
+  ],
+  "records": [],
+  "checks": [
+    {
+      "id": "inspect_anchor",
+      "question": "Read the anchor disposition",
+      "produces": [
+        "disposition"
+      ]
+    }
+  ],
+  "conclusions": [],
+  "page_size": 2
+}
