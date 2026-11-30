@@ -112,3 +112,17 @@ check budget. The separate answer key is visible only to the scorer. Missing
 and unexpected episodes and claims are reported separately. Offline mode uses a
 scripted challenger to test scheduling. Pass `--model PROVIDER:MODEL` for a
 model-backed comparison; equal check budgets do not guarantee equal token use.
+
+### Public incident discovery tests
+
+Run `python -m unittest discover -s tests -p test_public_incident_discovery.py -v`.
+These cases exercise the region scanner with a generic question and a one-result
+budget. They reuse the successful/unsuccessful Msg3 examples from
+[srsRAN discussion 1292](https://github.com/srsran/srsRAN_Project/discussions/1292)
+and uplink OK/NOK counters from experiment 1 of
+[srsRAN issue 1391](https://github.com/srsran/srsRAN_Project/issues/1391).
+Only the page layout, row identities, scope, clock anchors and screening threshold
+are synthetic. The incident URLs identify the source reports. No governed
+findings or RCA rules are supplied. The assertions score retrieval and paging
+coverage. They do not measure relevance of supporting evidence such as timing
+advance or performance on a live capture.
