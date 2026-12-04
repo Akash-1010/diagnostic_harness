@@ -5,7 +5,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 
-from .catalog import JsonCatalog
+from .catalog import open_catalog
 from .contracts import Scope
 from .controller import investigate
 
@@ -68,7 +68,7 @@ def main():
     parser.add_argument("--model")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(JsonCatalog(args.snapshot), args.model)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(open_catalog(args.snapshot), args.model)) as server:
         print(f"Open http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
 

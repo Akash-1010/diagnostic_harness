@@ -1,0 +1,20 @@
+{
+  "anchor": "s0",
+  "claims": {
+    "s0": []
+  },
+  "withhold": "s3",
+  "wrong_attempt": [
+    "s1"
+  ],
+  "acceptable_paths": [
+    [
+      "s2",
+      "s3"
+    ],
+    [
+      "s2",
+      "s4"
+    ]
+  ]
+}

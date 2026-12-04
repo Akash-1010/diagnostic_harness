@@ -9,6 +9,9 @@ class Record(BaseModel):
 
 
 class Scope(Record):
+    cg: str | None = None
+    start_frc: int | None = None
+    end_frc: int | None = None
     start_ns: int | None = None
     end_ns: int | None = None
     sim: str | None = None
@@ -16,6 +19,8 @@ class Scope(Record):
 
     @model_validator(mode="after")
     def valid_window(self):
+        if self.start_frc is not None and self.end_frc is not None and self.start_frc >= self.end_frc:
+            raise ValueError("invalid FRC interval")
         if self.start_ns is not None and self.end_ns is not None and self.start_ns >= self.end_ns:
             raise ValueError("scope must be a nonempty half-open interval")
         return self
@@ -24,7 +29,15 @@ class Scope(Record):
 class Episode(Record):
     id: str
     summary: str
-    time_ns: int
+    time_ns: int | None = None
+    frc: int | None = None
+    cg: str | None = None
+
+    @model_validator(mode="after")
+    def one_clock(self):
+        if (self.time_ns is None) == (self.frc is None):
+            raise ValueError("episode needs exactly one clock")
+        return self
     sim: str
     cc: str
     signals: tuple[str, ...]
@@ -41,12 +54,23 @@ class Check(Record):
     worker: str = "catalog"
 
 
+class Measurement(Record):
+    value: float = Field(allow_inf_nan=False)
+    unit: str = Field(min_length=1)
+    time: int
+    clock: Literal["frc", "ns"]
+
+
 class Observation(Record):
     key: str
     value: str
     source: str = Field(min_length=1)
     # A catalog-authorized revision of the same fact on the same occasion.
     supersedes: tuple[str, ...] = ()
+    derived_from: tuple[str, ...] = ()
+    observation_point: str | None = None
+    verification_state: str | None = None
+    measurement: Measurement | None = None
 
 
 class Finding(Record):
@@ -60,6 +84,20 @@ class Conclusion(Record):
     text: str
     level: Literal["localized", "supported"]
     requires: dict[str, str] = Field(min_length=1)
+    alternatives: tuple[dict[str, str], ...] = ()
+
+    @model_validator(mode="after")
+    def valid_grounds(self):
+        if any(not ground for ground in self.alternatives):
+            raise ValueError("empty alternative justification")
+        return self
+
+    def grounds(self):
+        return (self.requires, *self.alternatives)
+
+    def supported_by(self, known):
+        return [ground for ground in self.grounds() if all(known.get(k) == v for k,v in ground.items())]
+
     # Inputs, including any tests of competing explanations, must be curated.
 
 
@@ -76,6 +114,7 @@ class Catalog(Protocol):
 
 
 class Action(Record):
+    target: str | None = None
     episode: str
     check: str
 
@@ -85,6 +124,8 @@ class Choice(Record):
 
 
 class Candidate(Record):
+    inspected_subjects: tuple[dict, ...] = ()
+    supporting_subjects: tuple[dict, ...] = ()
     tests_predictions: dict[str, dict[str, str]] = Field(default_factory=dict)
     action: Action
     question: str
@@ -106,3 +147,11 @@ class Hypothesis(Record):
 
 class Interpretation(Record):
     hypotheses: tuple[Hypothesis, ...] = Field(max_length=3)
+
+
+class Advice(Record):
+    mode: Literal["investigate", "challenge", "finish"]
+    hypothesis: str = Field(min_length=1, max_length=600)
+    discriminating_result: str = Field(min_length=1, max_length=600)
+    action: Action | None = None
+    references: tuple[str, ...] = ()

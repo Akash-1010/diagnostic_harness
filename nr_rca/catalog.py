@@ -49,3 +49,11 @@ class JsonCatalog:
     async def verify(self, episode: Episode, finding: Finding):
         trusted = self.records.get((episode.id, finding.check))
         return all(trusted and obs in trusted.observations for obs in finding.observations)
+
+
+def open_catalog(path):
+    import json
+    from .region import RegionCatalog
+    if json.loads(Path(path).read_bytes()).get("format") == "region-replay-v1":
+        return RegionCatalog(path)
+    return JsonCatalog(path)
