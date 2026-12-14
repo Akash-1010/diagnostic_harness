@@ -1,0 +1,1 @@
+In public OpenAirInterface's NR UE, which function is installed as the ul_indication callback during interface initialization? Where does the UE side invoke it, and which frame and slot fields does that call pass? Cite source file and lines for both binding and invocation. Read-only; no traces.

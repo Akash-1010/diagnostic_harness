@@ -130,3 +130,29 @@ again, the harness stopped and returned **incomplete**. This is better
 navigation and failure reporting, not a cross-module reasoning pass. The next
 benchmark should test whether explicitly tracking the unresolved consumer
 keeps the agent moving without supplying the answer.
+
+## Lookup recovery checkpoint
+
+The JSON router now keeps a compact list of search hits in files the agent has
+not yet opened, even when earlier tool messages drop out of its recent context.
+It feeds a repeated or undiscovered-path lookup back to the model once, without
+executing that lookup. The model chooses the next action; there is no stored
+route, source filename, or answer for either benchmark question. Search hits
+remain leads, not proof, and opening a file does not mean the whole file was
+inspected.
+
+With Serena and clangd already installed, verify the recovery behavior:
+
+```sh
+python experiments/serena_oai/test_recovery.py
+```
+
+The controlled test creates a temporary C fixture and scripts the replies of a
+local model endpoint, including a repeated lookup. It verifies that the repeat
+isn't sent to the tool, a lead remains visible, and a real Serena MCP lookup then
+returns the function body. This tests the harness, not model reasoning.
+
+For a second live-model check, pass the text of `ul_callback_question.txt` as
+`--question` using the same flags and no skill. Score separately whether the
+agent opens the binding in `NR_IF_Module.c` and the invocation in `nr-ue.c`,
+then correctly cites the callback target and the TX frame and slot fields.
