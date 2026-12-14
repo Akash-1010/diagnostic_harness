@@ -67,3 +67,66 @@ public pinned OAI source using a one-file, partial compilation database.
 Full OAI CMake configuration stopped on a missing system `libconfig`
 dependency in the test environment. No full-build index, cross-module
 coverage, or live model reasoning result is claimed.
+
+## Model-led comparison
+
+For a local OpenAI-compatible runtime, pass `--base-url http://127.0.0.1:PORT/v1`
+and its configured model name. Set `PILOT_MODEL_API_KEY` if the endpoint requires
+one. The pilot disables Serena usage reporting. This does not change your
+company's policy on model traffic; keep internal sources and traces on approved
+systems.
+
+`--profile baseline` uses the original Serena lookups. `--profile guided` adds
+bounded literal searches and small numbered source windows. It asks for a
+writer, a consumer, and the relevant guard or ordering before drawing a
+conclusion. Use `--trace path.json` to inspect which tools the model chose.
+The trace may reveal internal identifiers if used on private code.
+
+Change one investigation behavior at a time. Keep the model, question, code
+revision and request limit fixed. Compare which code the model actually opened,
+whether the conclusion follows from it, and whether missing evidence was
+reported. A faster or more confident answer alone is not a win.
+
+The case in `ntn_timing_question.txt` is a source-only cross-file question.
+Pass its contents as `--question`. Do not include the scoring notes below in
+the model input. The optional `--json-router` mode is restricted to a local
+OpenAI-compatible model endpoint with JSON Schema support. With the guided
+profile, it starts with a literal lookup, limits file queries to paths observed
+by tools, and passes failed calls back to the model. Serena is still registered
+as a Pydantic toolset. The model, not the benchmark runner, chooses each lookup.
+
+### Scoring notes
+
+- The geometry-based NTN writer is `apply_ntn_timing_advance_and_doppler` in
+  `openair1/PHY/NR_UE_TRANSPORT/nr_ntn_l1.c:35–109`. It gates the TA write
+  on `abs_subframe_tx >= 0`; a negative argument is the Doppler-only path.
+- `executables/nr-ue.c:1253,1280–1295` calls the helper and later uses the
+  previously carried TA for the timestamp. The block size subtracts
+  `new_timing_advance - timing_advance`, and only then updates the carried TA.
+- Give credit for each supported claim only if actual tool results included the
+  relevant source. A correct guess or JSON printed as final text is not a pass.
+
+### Initial live-model findings
+
+Using Qwen2.5-Coder-3B-Instruct Q4_K_M locally via llama.cpp b12969, on the
+pinned public source and a partial two-file compile database:
+
+1. The plain native-tool pass printed tool-shaped JSON and an invented file
+   name. Pydantic recorded zero tool calls, so this was not an answer.
+2. A constrained JSON action produced real calls through Pydantic and Serena.
+   The model guessed non-existent paths, so this did not establish code evidence.
+3. Requiring discovery before a file read stopped the guessed-path behavior,
+   but a strict literal lookup repeated an empty natural-language query. The
+   guided profile now has a labelled keyword fallback; the router stops an exact
+   repeat. The fallback was checked directly and returned leads in both files.
+   A lead is not a verified match or proof of reasoning.
+
+These are single-case development observations, not a general capability score.
+
+In the final guided replay the model chose a literal search, a Serena symbol
+lookup, and a Serena source read. It opened the NTN writer but never opened
+the consumer's timestamp and block-size code. When it proposed the same lookup
+again, the harness stopped and returned **incomplete**. This is better
+navigation and failure reporting, not a cross-module reasoning pass. The next
+benchmark should test whether explicitly tracking the unresolved consumer
+keeps the agent moving without supplying the answer.
