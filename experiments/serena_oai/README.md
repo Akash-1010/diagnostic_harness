@@ -156,3 +156,38 @@ For a second live-model check, pass the text of `ul_callback_question.txt` as
 `--question` using the same flags and no skill. Score separately whether the
 agent opens the binding in `NR_IF_Module.c` and the invocation in `nr-ue.c`,
 then correctly cites the callback target and the TX frame and slot fields.
+
+## Build-derived UE index checkpoint
+
+The first pilot's two hand-written compiler commands have been superseded for
+benchmarking. This checkpoint used OAI's own RelWithDebInfo build configuration
+on Debian/x86-64 (CMake 4.5, clangd 19.1.2). Build the NR/LTE RRC and tracer
+headers before opening the tree in Serena. You do not need a running modem.
+
+With the pinned public checkout, its build dependencies and its supported
+`asn1c` available, use a separate, single-config CMake build directory:
+
+```sh
+mkdir -p "$OAI_BUILD/.cmake/api/v1/query"
+touch "$OAI_BUILD/.cmake/api/v1/query/codemodel-v2"
+cmake -S "$OAI_SRC" -B "$OAI_BUILD" \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DENABLE_TESTS=OFF -DENABLE_PHYSIM_TESTS=OFF
+cmake --build "$OAI_BUILD" --target gen_nr_rrc_hdrs gen_lte_rrc_hdrs generate_T -j 4
+python experiments/serena_oai/scope_compile_db.py \
+  "$OAI_BUILD" "$OAI_BUILD/compile_commands.ue.json"
+```
+
+Make the scoped database available to clangd at the checkout root as
+`compile_commands.json` (a symlink is fine). Preserve any existing file first.
+The scoping script keeps OAI's compiler flags intact and uses CMake's target
+dependencies rather than picking source folders by name. It excludes generated
+translation units; generated headers are still used through the build's include
+paths. Set project-relative paths on the target machine, not from a copied DB.
+
+**Verified:** Serena's semantic reference lookup found the NTN timing helper's
+references in the UE thread and the UE TX-side use of the `ul_indication`
+field. Clangd's checks for `nr_ntn_l1.c`, `nr-ue.c` and `NR_IF_Module.c`
+each reported zero errors. This is a target-scoped static navigation check,
+not an exhaustive index audit, a full modem build, or a live-model reasoning
+pass. No Recall skill or persistent agent memory was used.
