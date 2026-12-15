@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastmcp.client import Client
 from fastmcp.client.transports import StdioTransport
+from pydantic_ai import capture_run_messages
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import FunctionModel
@@ -14,6 +15,7 @@ from pydantic_ai.usage import UsageLimits
 from pydantic_deep import DeepAgentDeps, create_deep_agent
 
 from investigation_state import install_navigation_state
+from source_audit import Anchor, collect, verify
 
 
 def main():
@@ -55,7 +57,7 @@ def main():
             assert 'targeted read: consumer.c' in seen[-1], seen[-1]
             assert any(p.tool_name == 'read_file' and 'return sample_value()' in str(p.content)
                        for m in messages for p in m.parts if isinstance(p, ToolReturnPart))
-            return ModelResponse(parts=[TextPart('Source handoff checked.')])
+            return ModelResponse(parts=[TextPart('The source reference is consumer.c:2.')])
 
         agent = create_deep_agent(
             model=FunctionModel(scripted), mcp_servers=[toolset], include_filesystem=False,
@@ -65,9 +67,13 @@ def main():
             context_manager=False, cost_tracking=False,
         )
         install_navigation_state(agent, root)
-        result = agent.run_sync('Find where the sample is consumed.', deps=DeepAgentDeps(),
-                                usage_limits=UsageLimits(request_limit=4))
-        assert result.output == 'Source handoff checked.' and len(seen) == 3
+        with capture_run_messages() as messages:
+            result = agent.run_sync('Find where the sample is consumed.', deps=DeepAgentDeps(),
+                                    usage_limits=UsageLimits(request_limit=4))
+        assert len(seen) == 3
+        audit = verify(collect(messages, result.output), root,
+                       (Anchor('consumer', 'consumer.c', 2, 'return sample_value()'),))
+        assert audit['verified_anchors'] == ['consumer'], audit
         print('PASS: real Serena lead reached the next native turn and the source read resolved it.')
 
 

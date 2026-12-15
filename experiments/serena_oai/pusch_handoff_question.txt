@@ -1,0 +1,1 @@
+In the regular UE uplink PUSCH configuration path, does reaching the active/done markers establish that fresh transport-block data was copied? Distinguish configuration from payload and cite the conditions that lead to each outcome. Do not use the sidelink path as evidence for cellular uplink.

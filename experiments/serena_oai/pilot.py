@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--json-router", action="store_true", help="Use explicit JSON actions with a local OpenAI-compatible model")
     parser.add_argument("--no-lead-tracking", action="store_true", help="Disable only the native lead summary for comparisons")
     parser.add_argument("--semantic-hint", action="store_true", help="Explain when to use native symbol and reference tools")
+    parser.add_argument("--source-audit", type=Path, help="Save answer and exact source read receipts locally; may expose source text")
     parser.add_argument("--trace", type=Path, help="Save tool names and arguments; may contain source identifiers")
     parser.add_argument("--skill", type=Path, help="Optional reviewed module guide")
     parser.add_argument("--expect", help="Optional source marker required by the scripted test")
@@ -268,6 +269,7 @@ def main():
     if guided and not args.json_router and not args.no_lead_tracking:
         from investigation_state import install_navigation_state
         install_navigation_state(agent, root)
+    result = None
     with capture_run_messages() as messages:
         try:
             result = agent.run_sync(
@@ -276,6 +278,9 @@ def main():
                 model_settings={"temperature": 0, "max_tokens": 700} if args.model else None,
             )
         finally:
+            if args.source_audit:
+                from source_audit import write_receipt
+                write_receipt(args.source_audit, messages, None if result is None else str(result.output))
             if args.trace:
                 traced = [{"tool": part.tool_name, "args": part.args_as_dict()}
                           for msg in messages for part in msg.parts if isinstance(part, ToolCallPart)]

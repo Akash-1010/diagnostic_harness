@@ -237,3 +237,20 @@ One prior live Sol pair, before this outer loop: both arms answered the NTN
 timing question with source evidence, lead tracking off used 15 lookups and
 on used 13, and neither chose semantic Serena tools. This single pair does
 not establish a general gain.
+
+## Independent source audit
+
+On a public benchmark run, use `--source-audit /path/to/new-receipt.json` to
+save the answer and its actual successful source reads in a new private local
+file. This is opt-in because the receipts contain source text. The offline
+`oai_source_rubric.py CASE SOURCE RECEIPT` checks whether each required anchor
+was read from the expected file at the cited line. Search hits, failed reads
+and unrelated lines do not count. It currently measures explicit file span
+reads, not text in symbol or reference summaries. Use project-relative
+`path/to/file.c:line` or `path/to/file.c:first-last` citations.
+
+Opening and citing the right lines is not the same as interpreting them
+correctly. Use an independent answer review and `reviewed_score` to supply the
+experiment evaluator; never let the investigator confirm its own claims. The
+three published OAI keys make regression cases, not secret holdouts for anyone
+who has already seen them. Reserve fresh cases for deciding promotion.
