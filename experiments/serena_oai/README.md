@@ -191,3 +191,20 @@ field. Clangd's checks for `nr_ntn_l1.c`, `nr-ue.c` and `NR_IF_Module.c`
 each reported zero errors. This is a target-scoped static navigation check,
 not an exhaustive index audit, a full modem build, or a live-model reasoning
 pass. No Recall skill or persistent agent memory was used.
+
+## Native investigation state
+
+The guided profile gives the model a small per-run list of unopened C/C++ source
+leads, files with a targeted read, and tool failures. It leaves the model free
+to ignore a lead or choose another lookup. A file on either list is not proof
+that the claim is supported. The summary isn't saved across runs.
+
+Run `python experiments/serena_oai/test_investigation_state.py` to verify the
+handoff through the Deep Agents native tool loop without calling a hosted
+model. The test scripts the model to isolate the harness; it does not measure
+the model's ability to choose or interpret a lookup.
+
+With Serena and clangd already available, `python
+experiments/serena_oai/test_serena_navigation_state.py` additionally checks the
+handoff from a real Serena lookup to a targeted source read on a synthetic C
+fixture.
