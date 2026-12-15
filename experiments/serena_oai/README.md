@@ -254,3 +254,21 @@ correctly. Use an independent answer review and `reviewed_score` to supply the
 experiment evaluator; never let the investigator confirm its own claims. The
 three published OAI keys make regression cases, not secret holdouts for anyone
 who has already seen them. Reserve fresh cases for deciding promotion.
+
+## Preserve the answer turn
+
+On the native model path, add `--reserve-answer-turn --timeout-seconds 160`
+to reserve the last model request for synthesis. If the clock is already close
+to the deadline before a request starts, it requests synthesis sooner. Both
+Serena and local investigation tools are withheld on that turn. This does not
+make an in-flight lookup or model request finish before the deadline.
+
+If a request limit or timeout still aborts the run, the pilot prints a short
+**incomplete** report of actual successful source reads (at most three files),
+without guessing an answer. The exit status is nonzero and an opt-in
+`--source-audit` receipt is marked incomplete. This is not a passing run.
+
+`python experiments/serena_oai/test_final_turn.py` checks request exhaustion
+and timeout handling offline. The Serena integration test also checks that the
+final native turn can't choose more MCP tools and that a prior source read
+still scores. Neither test is a live Sol rerun.

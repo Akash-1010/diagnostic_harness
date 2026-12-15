@@ -14,6 +14,7 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import UsageLimits
 from pydantic_deep import DeepAgentDeps, create_deep_agent
 
+from final_turn import answer_due, install_final_instructions
 from investigation_state import install_navigation_state
 from source_audit import Anchor, collect, verify
 
@@ -43,7 +44,7 @@ def main():
             '--enable-web-dashboard', 'false', '--open-web-dashboard', 'false',
         ], env=env, cwd=str(root))
         toolset = MCPToolset(Client(transport, timeout=120)).filtered(
-            lambda ctx, definition: definition.name in {'find_symbol', 'read_file'})
+            lambda ctx, definition: definition.name in {'find_symbol', 'read_file'} and not answer_due(ctx))
         seen = []
 
         def scripted(messages, info):
@@ -55,6 +56,7 @@ def main():
                 assert 'not yet opened: consumer.c' in seen[-1], seen[-1]
                 return ModelResponse(parts=[ToolCallPart('read_file', {'relative_path': 'consumer.c'})])
             assert 'targeted read: consumer.c' in seen[-1], seen[-1]
+            assert not info.function_tools and 'Final answer turn' in seen[-1]
             assert any(p.tool_name == 'read_file' and 'return sample_value()' in str(p.content)
                        for m in messages for p in m.parts if isinstance(p, ToolReturnPart))
             return ModelResponse(parts=[TextPart('The source reference is consumer.c:2.')])
@@ -67,9 +69,10 @@ def main():
             context_manager=False, cost_tracking=False,
         )
         install_navigation_state(agent, root)
+        install_final_instructions(agent)
         with capture_run_messages() as messages:
             result = agent.run_sync('Find where the sample is consumed.', deps=DeepAgentDeps(),
-                                    usage_limits=UsageLimits(request_limit=4))
+                                    usage_limits=UsageLimits(request_limit=3))
         assert len(seen) == 3
         audit = verify(collect(messages, result.output), root,
                        (Anchor('consumer', 'consumer.c', 2, 'return sample_value()'),))
