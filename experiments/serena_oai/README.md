@@ -272,3 +272,29 @@ without guessing an answer. The exit status is nonzero and an opt-in
 and timeout handling offline. The Serena integration test also checks that the
 final native turn can't choose more MCP tools and that a prior source read
 still scores. Neither test is a live Sol rerun.
+
+## Paired final-turn replay
+
+`paired_replay.run_pair(source, out, case, model_name, model_factory)` runs the
+same public-code question twice on fresh native agents. The caller supplies
+a fresh instance of the same authorized model for each arm; this helper does
+not sign in or load API keys. Use a new output directory. Defaults match the
+earlier hard-case limit: ten model requests including the final answer, and
+160 seconds per arm. Leave lead tracking on and semantic hints off in both.
+The only policy change is final-turn reservation; the baseline runs first.
+If timing differences matter, repeat with a warm index and reverse the
+order in a separate experiment. The summary fingerprints the question,
+compile database, and rubric source files; use an unchanged pinned checkout
+for both runs.
+
+The summary records completion, actual cross-file evidence, semantic-tool
+calls and timing separately. It never treats a faster incomplete answer as
+an improvement. Source and answer receipts are kept in the private run
+directory. Review the interpretation before feeding a score into the
+improvement loop.
+
+With the public UE index already built, run `python
+experiments/serena_oai/test_paired_replay.py /path/to/public-oai` to verify the
+full runner without hosted inference. The test uses real Serena and public
+PUSCH source, but scripts when the model looks up and when it answers. That
+checks the budget guard and audit plumbing, not live Sol performance.

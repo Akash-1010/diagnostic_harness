@@ -21,7 +21,7 @@ from pydantic_deep import DeepAgentDeps, create_deep_agent
 TOOLS = {"find_symbol", "find_referencing_symbols", "get_symbols_overview", "read_file"}
 
 
-def main():
+def main(argv=None, *, model_override=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Serena project with compile_commands.json")
     parser.add_argument("--model", help="Approved Pydantic model ID; omit for scripted MCP smoke test")
@@ -33,13 +33,18 @@ def main():
     parser.add_argument("--semantic-hint", action="store_true", help="Explain when to use native symbol and reference tools")
     parser.add_argument("--source-audit", type=Path, help="Save answer and exact source read receipts locally; may expose source text")
     parser.add_argument("--reserve-answer-turn", action="store_true", help="Native model: keep a tool-free last turn and return source excerpts on a limit")
+    parser.add_argument("--max-model-requests", type=int, default=12, help="Model turn budget, including the answer")
     parser.add_argument("--timeout-seconds", type=float, default=None, help="Optional wall-clock limit")
     parser.add_argument("--trace", type=Path, help="Save tool names and arguments; may contain source identifiers")
     parser.add_argument("--skill", type=Path, help="Optional reviewed module guide")
     parser.add_argument("--expect", help="Optional source marker required by the scripted test")
     parser.add_argument("--symbol", default="UE_thread")
     parser.add_argument("--file", default="executables/nr-ue.c")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if not 2 <= args.max_model_requests <= 50:
+        parser.error("model request limit must be between 2 and 50")
+    if model_override is not None and (not args.model or args.base_url or args.json_router):
+        parser.error("a supplied model instance requires the native model path")
     if args.reserve_answer_turn and (not args.model or args.json_router):
         parser.error("--reserve-answer-turn requires a live native model")
     if args.timeout_seconds is not None and not 1 <= args.timeout_seconds <= 900:
@@ -81,7 +86,7 @@ def main():
             })])
         returned.append(json.dumps(tool_result.content, default=str))
         return ModelResponse(parts=[TextPart("Serena returned a symbol lookup result.")])
-    model = args.model if args.model else FunctionModel(smoke)
+    model = model_override if model_override is not None else (args.model if args.model else FunctionModel(smoke))
     if args.json_router and (not args.base_url or urlsplit(args.base_url).hostname not in {"localhost", "127.0.0.1", "::1"}):
         parser.error("--json-router requires a local --base-url")
     if args.base_url:
@@ -291,7 +296,7 @@ def main():
         try:
             result = agent.run_sync(
                 args.question or "Look up the test symbol.", deps=DeepAgentDeps(),
-                usage_limits=UsageLimits(request_limit=12), timeout=args.timeout_seconds,
+                usage_limits=UsageLimits(request_limit=args.max_model_requests), timeout=args.timeout_seconds,
                 model_settings={"temperature": 0, "max_tokens": 700} if args.model else None,
             )
         except (RunTimedOut, UsageLimitExceeded) as exc:
