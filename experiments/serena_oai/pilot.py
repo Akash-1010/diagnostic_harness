@@ -28,6 +28,8 @@ def main():
     parser.add_argument("--base-url", help="Approved OpenAI-compatible endpoint (e.g. a local model server)")
     parser.add_argument("--profile", choices=("baseline", "guided"), default="baseline")
     parser.add_argument("--json-router", action="store_true", help="Use explicit JSON actions with a local OpenAI-compatible model")
+    parser.add_argument("--no-lead-tracking", action="store_true", help="Disable only the native lead summary for comparisons")
+    parser.add_argument("--semantic-hint", action="store_true", help="Explain when to use native symbol and reference tools")
     parser.add_argument("--trace", type=Path, help="Save tool names and arguments; may contain source identifiers")
     parser.add_argument("--skill", type=Path, help="Optional reviewed module guide")
     parser.add_argument("--expect", help="Optional source marker required by the scripted test")
@@ -142,6 +144,12 @@ def main():
                   " For a cross-file question, inspect both sides before answering."
                   " If a lookup is empty, consider a materially different lookup. Report what is still missing at the budget limit."
                   " Do not treat a textual match as proof of a call or write.")
+    if args.semantic_hint:
+        if args.json_router:
+            parser.error("--semantic-hint is for the native tool path")
+        guide += (" Use find_symbol to resolve ambiguous names. Use find_referencing_symbols when you "
+                  "need actual references to one resolved declaration rather than matching text. "
+                  "References are leads; confirm context in the source.")
     if args.json_router:
         from openai import AsyncOpenAI
         import httpx
@@ -257,7 +265,7 @@ def main():
         include_skills=False, include_todo=False, include_memory=False,
         web_search=False, web_fetch=False, context_manager=False, cost_tracking=False,
     )
-    if guided and not args.json_router:
+    if guided and not args.json_router and not args.no_lead_tracking:
         from investigation_state import install_navigation_state
         install_navigation_state(agent, root)
     with capture_run_messages() as messages:

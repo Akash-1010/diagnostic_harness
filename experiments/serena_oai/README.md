@@ -208,3 +208,32 @@ With Serena and clangd already available, `python
 experiments/serena_oai/test_serena_navigation_state.py` additionally checks the
 handoff from a real Serena lookup to a targeted source read on a synthetic C
 fixture.
+
+## Review-only improvement loop
+
+The investigator still chooses its own tool sequence. The outer experiment is
+separate: one Pydantic proposal may toggle either lead tracking or a short
+semantic lookup hint. It cannot edit files, choose test cases, invoke user
+tools, change permissions, or grade an answer.
+
+Call `experiment(incumbent, propose, evaluate, development=..., holdout=...)`.
+A trusted runner supplies a fixed model, prompt, tool budget, and independent
+evidence scorer through `evaluate`. It starts both arms fresh. For each case,
+the scorer reports supported claim IDs, tool count, run completion, and
+unsupported claims; neither the proposer nor the investigator gets the answer
+key. Development and holdout case IDs must be disjoint. A lost claim or
+unsupported-claim regression rejects the candidate; efficiency alone requires
+at least 20% fewer calls across two or more cases. Passing both sets yields a
+review recommendation, not a config change, commit, or deployment. A new
+candidate needs fresh holdouts if earlier outcomes informed the proposal.
+
+Map the two settings to the native pilot's `--no-lead-tracking` and
+`--semantic-hint` flags while keeping `--profile guided` in both arms. For an
+offline check of the proposal contract and acceptance rules, run
+`python experiments/serena_oai/test_improvement_loop.py`. That test uses scripted
+scores and a scripted Pydantic proposer, not a live model or live loop gain.
+
+One prior live Sol pair, before this outer loop: both arms answered the NTN
+timing question with source evidence, lead tracking off used 15 lookups and
+on used 13, and neither chose semantic Serena tools. This single pair does
+not establish a general gain.
